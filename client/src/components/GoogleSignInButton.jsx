@@ -1,15 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
+import api from '../services/api';
 
-const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 export default function GoogleSignInButton({ onCredential, disabled }) {
   const btnRef = useRef(null);
   const onCredentialRef = useRef(onCredential);
+  const [clientId, setClientId] = useState(envClientId);
+  const [checkedServer, setCheckedServer] = useState(Boolean(envClientId));
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     onCredentialRef.current = onCredential;
   }, [onCredential]);
+
+  useEffect(() => {
+    if (envClientId) return undefined;
+    let cancelled = false;
+    api.get('/auth/config')
+      .then((res) => {
+        if (!cancelled && res.data?.googleClientId) setClientId(res.data.googleClientId);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setCheckedServer(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!clientId) return undefined;
@@ -56,12 +75,14 @@ export default function GoogleSignInButton({ onCredential, disabled }) {
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, []);
+  }, [clientId]);
+
+  if (!checkedServer) return null;
 
   if (!clientId) {
     return (
       <p className="muted google-note">
-        Google sign-in is not configured yet. Add <code>VITE_GOOGLE_CLIENT_ID</code> to <code>client/.env</code>.
+        Google sign-in is not configured yet. Add <code>GOOGLE_CLIENT_ID</code> to the server env (or <code>VITE_GOOGLE_CLIENT_ID</code> to <code>client/.env</code>).
       </p>
     );
   }
